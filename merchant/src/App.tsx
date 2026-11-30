@@ -16,7 +16,7 @@ import { LoginView } from './components/LoginView';
 import { InactiveView } from './components/InactiveView';
 import { initialMerchant, initialTransactions, initialApiKey } from './mockData';
 import { MerchantProfile, Transaction, ApiKeyConfig } from './types';
-import { ref, set, get, onValue } from 'firebase/database';
+import { ref, set, get, onValue, remove } from 'firebase/database';
 import { database } from './firebase';
 import { APP_LOGO_URL } from './constants/logos';
 import { syncMerchantNumbersFromFirebase, subscribeMerchantNumbersFromFirebase } from './utils/wallet';
@@ -1019,6 +1019,93 @@ export default function App() {
     });
   };
 
+  const handleAdminDeleteTransaction = (txId: string) => {
+    setTransactions(prev => {
+      const targetTx = prev.find(t => t.transactionId === txId);
+      const updated = prev.filter(t => t.transactionId !== txId);
+
+      try {
+        localStorage.setItem('chaopaopay_transactions', JSON.stringify(updated));
+      } catch (e) {}
+
+      if (database && targetTx) {
+        const txMerchantId = (targetTx.merchantId || '').trim();
+        const txLowerId = txMerchantId.toLowerCase();
+        remove(ref(database, `all_transactions/${txId}`)).catch(() => {});
+        if (txMerchantId) {
+          remove(ref(database, `merchants/${txMerchantId}/transactions/${txId}`)).catch(() => {});
+          if (txLowerId !== txMerchantId) {
+            remove(ref(database, `merchants/${txLowerId}/transactions/${txId}`)).catch(() => {});
+          }
+
+          if (targetTx.type === 'Payin' && targetTx.status === 'Success') {
+            const remainingPayins = updated.filter(
+              t => (t.merchantId || '').trim().toLowerCase() === txLowerId && t.type === 'Payin' && t.status === 'Success'
+            );
+            const newTotalDeposits = remainingPayins.reduce((sum, t) => sum + t.amount, 0);
+            const todayStr = new Date().toDateString();
+            const newTodayDeposits = remainingPayins
+              .filter(t => new Date(t.createdAt).toDateString() === todayStr)
+              .reduce((sum, t) => sum + t.amount, 0);
+
+            get(ref(database, `merchants/${txMerchantId}/profile`)).then((snap) => {
+              if (snap.exists()) {
+                const updatedM = {
+                  ...snap.val(),
+                  totalDeposits: newTotalDeposits,
+                  todayDeposits: newTodayDeposits,
+                  depositCount: remainingPayins.length,
+                };
+                syncToFirebase(undefined, updatedM);
+                if (txLowerId === merchant.merchantId.trim().toLowerCase()) {
+                  setMerchant(prevM => ({
+                    ...prevM,
+                    totalDeposits: newTotalDeposits,
+                    todayDeposits: newTodayDeposits,
+                    depositCount: remainingPayins.length,
+                  }));
+                }
+              }
+            }).catch(() => {});
+          } else if (targetTx.type === 'Payout' && targetTx.status === 'Success') {
+            const remainingPayouts = updated.filter(
+              t => (t.merchantId || '').trim().toLowerCase() === txLowerId && t.type === 'Payout' && t.status === 'Success'
+            );
+            const newTotalWithdrawals = remainingPayouts.reduce((sum, t) => sum + t.amount, 0);
+            const todayStr = new Date().toDateString();
+            const newTodayWithdrawals = remainingPayouts
+              .filter(t => new Date(t.createdAt).toDateString() === todayStr)
+              .reduce((sum, t) => sum + t.amount, 0);
+
+            get(ref(database, `merchants/${txMerchantId}/profile`)).then((snap) => {
+              if (snap.exists()) {
+                const updatedM = {
+                  ...snap.val(),
+                  totalWithdrawals: newTotalWithdrawals,
+                  todayWithdrawals: newTodayWithdrawals,
+                  withdrawalCount: remainingPayouts.length,
+                };
+                syncToFirebase(undefined, updatedM);
+                if (txLowerId === merchant.merchantId.trim().toLowerCase()) {
+                  setMerchant(prevM => ({
+                    ...prevM,
+                    totalWithdrawals: newTotalWithdrawals,
+                    todayWithdrawals: newTodayWithdrawals,
+                    withdrawalCount: remainingPayouts.length,
+                  }));
+                }
+              }
+            }).catch(() => {});
+          }
+        }
+      }
+
+      window.dispatchEvent(new Event('transactionsUpdated'));
+      window.dispatchEvent(new CustomEvent('merchantUpdated'));
+      return updated;
+    });
+  };
+
   const handleUpdateSiteSettings = (siteUrl: string, avatarUrl: string) => {
     setMerchant(prev => {
       const updated = {
@@ -1422,6 +1509,7 @@ export default function App() {
               onRejectDeposit={handleAdminRejectDeposit}
               onApprovePayout={handleAdminApprovePayout}
               onRejectPayout={handleAdminRejectPayout}
+              onDeleteTransaction={handleAdminDeleteTransaction}
               onUpdateSiteSettings={handleUpdateSiteSettings}
               onUpdateMerchant={handleUpdateMerchant}
               onSwitchMerchant={handleSwitchMerchant}

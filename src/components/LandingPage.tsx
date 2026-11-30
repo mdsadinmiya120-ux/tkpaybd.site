@@ -84,7 +84,7 @@ export const LandingPage: React.FC = () => {
       </header>
 
       {/* Main Content Area - Shifted down to clear fixed header */}
-      <div className="pt-16 sm:pt-20 flex-1">
+      <main className="pt-16 sm:pt-20 flex-1">
         {/* Hero Section */}
         <section className="pt-10 sm:pt-16 pb-14 sm:pb-20 px-4 sm:px-6 max-w-4xl mx-auto text-center">
           {/* Badge */}
@@ -140,7 +140,7 @@ export const LandingPage: React.FC = () => {
               {/* bKash Pill */}
               <div className="bg-[#0b1328] border border-slate-800 hover:border-pink-500/40 px-4 py-2.5 rounded-xl flex items-center gap-2.5 shadow-sm transition">
                 <div className="w-6 h-6 rounded-lg overflow-hidden shrink-0 shadow-xs">
-                  <img src={BKASH_LOGO_URL} alt="bKash" className="w-full h-full object-contain" />
+                  <img src={BKASH_LOGO_URL} alt="bKash Payment Gateway Bangladesh" className="w-full h-full object-contain" />
                 </div>
                 <span className="font-bold text-sm text-slate-200">bKash</span>
               </div>
@@ -148,7 +148,7 @@ export const LandingPage: React.FC = () => {
               {/* Nagad Pill */}
               <div className="bg-[#0b1328] border border-slate-800 hover:border-orange-500/40 px-4 py-2.5 rounded-xl flex items-center gap-2.5 shadow-sm transition">
                 <div className="w-6 h-6 flex items-center justify-center overflow-hidden shrink-0">
-                  <img src={NAGAD_LOGO_URL} alt="Nagad" className="w-full h-full object-contain" />
+                  <img src={NAGAD_LOGO_URL} alt="Nagad Payment Gateway Bangladesh" className="w-full h-full object-contain" />
                 </div>
                 <span className="font-bold text-sm text-slate-200">Nagad</span>
               </div>
@@ -156,7 +156,7 @@ export const LandingPage: React.FC = () => {
               {/* Rocket Pill */}
               <div className="bg-[#0b1328] border border-slate-800 hover:border-purple-500/40 px-4 py-2.5 rounded-xl flex items-center gap-2.5 shadow-sm transition">
                 <div className="w-6 h-6 rounded-lg overflow-hidden shrink-0 shadow-xs">
-                  <img src={ROCKET_LOGO_URL} alt="Rocket" className="w-full h-full object-contain" />
+                  <img src={ROCKET_LOGO_URL} alt="Rocket Payment Gateway Bangladesh" className="w-full h-full object-contain" />
                 </div>
                 <span className="font-bold text-sm text-slate-200">Rocket</span>
               </div>
@@ -897,7 +897,7 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
         </section>
-      </div>
+      </main>
 
       {/* Footer (Exact match to screenshot) */}
       <footer className="mt-24 bg-[#04070e] border-t border-slate-900/80 py-10 px-4">

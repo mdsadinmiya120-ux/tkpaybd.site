@@ -27,7 +27,8 @@ import {
   Phone,
   Shield,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  Trash2
 } from 'lucide-react';
 import { Transaction, MerchantProfile, VerificationRequest, DepositWalletNumber } from '../types';
 import { BKASH_LOGO_URL, ROCKET_LOGO_URL, NAGAD_LOGO_URL } from '../constants/logos';
@@ -49,6 +50,7 @@ interface AdminPanelProps {
   onRejectDeposit: (txId: string) => void;
   onApprovePayout: (txId: string) => void;
   onRejectPayout: (txId: string) => void;
+  onDeleteTransaction?: (txId: string) => void;
   onUpdateSiteSettings?: (siteUrl: string, avatarUrl: string) => void;
   onUpdateMerchant?: (updated: MerchantProfile) => void;
   onSwitchMerchant?: (targetMerchant: MerchantProfile) => void;
@@ -61,6 +63,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onRejectDeposit,
   onApprovePayout,
   onRejectPayout,
+  onDeleteTransaction,
   onUpdateSiteSettings,
   onUpdateMerchant,
   onSwitchMerchant
@@ -714,6 +717,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         type: 'error'
       });
     }
+    setTimeout(() => setFeedbackMsg(null), 3500);
+  };
+
+  const handleDeleteTx = (tx: Transaction) => {
+    if (!onDeleteTransaction) return;
+    onDeleteTransaction(tx.transactionId);
+    setFeedbackMsg({
+      text: `লেনদেন (${tx.transactionId}) হিস্টোরি থেকে স্থায়ীভাবে রিমুভ করা হয়েছে।`,
+      type: 'success'
+    });
     setTimeout(() => setFeedbackMsg(null), 3500);
   };
 
@@ -2099,19 +2112,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-[10px] uppercase tracking-tight ${
-                          tx.status === 'Success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
-                        }`}>
-                          {tx.status === 'Success' ? (
-                            <>
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Approved</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="w-3.5 h-3.5 text-red-600" />
-                              <span>Rejected</span>
-                            </>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-[10px] uppercase tracking-tight ${
+                            tx.status === 'Success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'
+                          }`}>
+                            {tx.status === 'Success' ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Approved</span>
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5 text-red-600" />
+                                <span>Rejected</span>
+                              </>
+                            )}
+                          </div>
+                          {isSuperAdmin && onDeleteTransaction && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTx(tx)}
+                              className="p-2 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
+                              title="হিস্টোরি থেকে রিমুভ করুন"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           )}
                         </div>
                       )}
