@@ -89,3 +89,47 @@ export interface VerificationRequest {
   nidBackPreview?: string;
 }
 
+export interface DepositLinkItem {
+  id: string;
+  transactionId: string;
+  merchantId: string;
+  amount: number;
+  method: PaymentMethod;
+  link: string;
+  isActive: boolean;
+  createdBy?: 'merchant' | 'superadmin';
+  note?: string;
+  createdAt: string;
+  status?: TransactionStatus;
+}
+
+export interface BalanceTransferRecord {
+  id: string;
+  transferId: string;
+  fromMerchantId: string;
+  fromMerchantName: string;
+  toMerchantId: string;
+  toMerchantName: string;
+  amount: number;
+  bdtAmount?: number;
+  rate?: number;
+  note?: string;
+  createdAt: string;
+  status: 'Success' | 'Failed';
+}
+
+export interface AddBalanceRequest {
+  id: string;
+  requestId: string;
+  merchantId: string;
+  merchantName: string;
+  method: PaymentMethod | 'USDT';
+  amount: number;
+  bdtAmount?: number;
+  rate?: number;
+  receiverNumber: string;
+  senderPhone: string;
+  trxId: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAt: string;
+}

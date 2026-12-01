@@ -11,24 +11,27 @@ async function startServer() {
   const distIndex = path.resolve(distPath, "index.html");
   const isProduction = process.env.NODE_ENV === "production" || Boolean(process.argv[1] && process.argv[1].endsWith("server.js"));
   app.use(express.json());
-  app.get("/health", (req, res) => {
-    res.status(200).send("OK");
-  });
-  app.get("/merchant/login.php", (req, res) => {
+  const handleSpaRoute = (req, res, next) => {
     if (isProduction && fs.existsSync(distIndex)) {
       res.sendFile(distIndex);
     } else {
-      res.redirect("/merchant/login.php");
+      next();
     }
-  });
-  app.get("/", (req, res) => {
-    res.status(200).send("");
-  });
+  };
+  app.get("/", handleSpaRoute);
+  app.get("/health", (req, res) => res.status(200).send("OK"));
+  app.get("/merchant/*", handleSpaRoute);
+  app.get("/merchant/login.php", handleSpaRoute);
+  app.get("/demo", handleSpaRoute);
   if (isProduction && fs.existsSync(distIndex)) {
     console.log("Serving production build from:", distPath);
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
-      res.status(404).send("Not Found");
+      if (fs.existsSync(distIndex)) {
+        res.sendFile(distIndex);
+      } else {
+        res.status(404).send("Not Found");
+      }
     });
   } else {
     console.log("Starting Vite development server...");

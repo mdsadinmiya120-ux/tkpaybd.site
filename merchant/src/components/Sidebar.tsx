@@ -13,7 +13,9 @@ import {
   User, 
   LogOut, 
   X,
-  UserCheck
+  UserCheck,
+  PlusCircle,
+  ArrowLeftRight
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -74,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 alt="TkpayBD Logo" 
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjmTmkRzTlTL7cPJbnOZVeCuyoJw8wLd4-Nm1fgr_XpiBsbe6na7LozF8YRpTQDKrbAMewkhZkcyH6a5S92l-uwrs85TVXnt9V_diWaPTCLdkuuLgDjzn37aMY-Z1Fbdwjlmgd8vUPgQvR5zX9SdSoCwMKA6fnqWOPZEMgvgRzvM3b856zUdP3O4hpOpgo/s640/IMG_20261020_165816_710.jpg';
+                  (e.target as HTMLImageElement).src = '/favicon-192x192.png';
                 }}
               />
             </div>
@@ -200,8 +202,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                 }`}
               >
-                <ArrowDownLeft className={`w-4.5 h-4.5 ${activeTab === 'deposit' ? 'text-indigo-600' : 'text-gray-400'}`} />
-                <span>Deposit</span>
+                <PlusCircle className={`w-4.5 h-4.5 ${activeTab === 'deposit' ? 'text-indigo-600' : 'text-gray-400'}`} />
+                <span>Add Balance</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setActiveTab('transfer');
+                  onClose();
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-medium transition-all ${
+                  activeTab === 'transfer' 
+                    ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100' 
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`}
+              >
+                <ArrowLeftRight className={`w-4.5 h-4.5 ${activeTab === 'transfer' ? 'text-indigo-600' : 'text-gray-400'}`} />
+                <span>Balance Transfer</span>
               </button>
 
               <button
@@ -340,10 +357,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Available Balance */}
-        <div className="p-3 border-t border-gray-100 bg-gray-50/50 shrink-0">
+        <div className="p-3 border-t border-gray-100 bg-gray-50/50 shrink-0 space-y-2">
           <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-3.5 text-white shadow-md">
             <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mb-0.5">Available Balance</p>
             <h3 className="text-lg font-extrabold tracking-tight">{formatBDT(balance)}</h3>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('deposit');
+                onClose();
+              }}
+              className="mt-2.5 w-full py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/20 transition cursor-pointer active:scale-[0.98]"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Add Balance</span>
+            </button>
           </div>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, ShieldCheck, Check, Wallet, Plus, Trash2, Shuffle, CheckCircle2, Copy } from 'lucide-react';
 import { MerchantProfile, DepositWalletNumber } from '../types';
-import { BKASH_LOGO_URL, NAGAD_LOGO_URL, ROCKET_LOGO_URL } from '../constants/logos';
+import { BKASH_LOGO_URL, NAGAD_LOGO_URL, ROCKET_LOGO_URL, APP_LOGO_URL } from '../constants/logos';
 import { getMerchantDepositNumbers, saveMerchantDepositNumbers, syncMerchantNumbersFromFirebase } from '../utils/wallet';
 
 interface SettingsTabProps {
@@ -137,18 +137,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ merchant, onUpdateMerc
         )}
 
         <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-2xl border border-gray-100 mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-600 text-white font-extrabold text-2xl flex items-center justify-center shadow-md overflow-hidden">
-            {merchant.avatar && (merchant.avatar.startsWith('http') || merchant.avatar.startsWith('/')) ? (
-              <img src={merchant.avatar} alt="Avatar" className="w-full h-full object-cover" />
-            ) : merchant.websiteUrl ? (
-              <img 
-                src={`https://www.google.com/s2/favicons?domain=${merchant.websiteUrl.replace(/https?:\/\//, '').split('/')[0]}&sz=64`} 
-                alt="Site Icon" 
-                className="w-8 h-8 object-contain"
-              />
-            ) : (
-              <span>{merchant.avatar || 'M'}</span>
-            )}
+          <div className="w-16 h-16 rounded-2xl bg-white border border-gray-200 flex items-center justify-center shadow-md overflow-hidden shrink-0">
+            <img
+              src={APP_LOGO_URL}
+              alt="TKPayBD Profile Logo"
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = '/favicon-192x192.png';
+              }}
+            />
           </div>
           <div className="flex-1">
             <h4 className="font-bold text-gray-900 text-base">{merchant.name}</h4>

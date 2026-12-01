@@ -3,7 +3,8 @@ import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { DashboardHome } from './components/DashboardHome';
 import { TransactionsTab } from './components/TransactionsTab';
-import { DepositModal } from './components/DepositModal';
+import { AddBalanceModal } from './components/AddBalanceModal';
+import { BalanceTransferModal } from './components/BalanceTransferModal';
 import { PayoutModal } from './components/PayoutModal';
 import { ApiKeysTab } from './components/ApiKeysTab';
 import { DocumentationTab } from './components/DocumentationTab';
@@ -15,11 +16,12 @@ import { CheckoutView } from './components/CheckoutView';
 import { LoginView } from './components/LoginView';
 import { InactiveView } from './components/InactiveView';
 import { initialMerchant, initialTransactions, initialApiKey } from './mockData';
-import { MerchantProfile, Transaction, ApiKeyConfig } from './types';
+import { MerchantProfile, Transaction, ApiKeyConfig, BalanceTransferRecord } from './types';
 import { ref, set, get, onValue, remove } from 'firebase/database';
 import { database } from './firebase';
 import { APP_LOGO_URL } from './constants/logos';
 import { syncMerchantNumbersFromFirebase, subscribeMerchantNumbersFromFirebase } from './utils/wallet';
+import { updateDepositLinkControl, deleteDepositLink } from './utils/depositLinks';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
@@ -173,6 +175,35 @@ export default function App() {
       }
     } catch (e) {}
   }, [checkoutData]);
+
+  // Hydrate checkoutData from Firebase deposit_links / all_transactions across devices
+  useEffect(() => {
+    if (!database || !checkoutData?.txId) return;
+    const txId = checkoutData.txId;
+    get(ref(database, `deposit_links/${txId}`)).then((snap) => {
+      if (snap.exists()) {
+        const val = snap.val();
+        setCheckoutData(prev => prev && prev.txId === txId ? {
+          ...prev,
+          amount: Number(val.amount) || prev.amount,
+          method: val.method || prev.method,
+          merchantId: val.merchantId || prev.merchantId,
+        } : prev);
+      } else {
+        get(ref(database, `all_transactions/${txId}`)).then((txSnap) => {
+          if (txSnap.exists()) {
+            const val = txSnap.val();
+            setCheckoutData(prev => prev && prev.txId === txId ? {
+              ...prev,
+              amount: Number(val.amount) || prev.amount,
+              method: val.method || prev.method,
+              merchantId: val.merchantId || prev.merchantId,
+            } : prev);
+          }
+        }).catch(() => {});
+      }
+    }).catch(() => {});
+  }, [checkoutData?.txId]);
 
   const pendingDepositsCount = transactions.filter(t => t.type === 'Payin' && t.status === 'Pending').length;
 
@@ -895,6 +926,7 @@ export default function App() {
 
       // 2. Sync the transaction status to Firebase
       syncToFirebase(targetTx);
+      updateDepositLinkControl(txId, { status: 'Success' }).catch(() => {});
 
       // Trigger event for other components/tabs
       window.dispatchEvent(new CustomEvent('merchantUpdated'));
@@ -917,6 +949,7 @@ export default function App() {
 
       if (rejectedTx) {
         syncToFirebase(rejectedTx);
+        updateDepositLinkControl(txId, { status: 'Failed' }).catch(() => {});
       }
 
       try {
@@ -1032,6 +1065,7 @@ export default function App() {
         const txMerchantId = (targetTx.merchantId || '').trim();
         const txLowerId = txMerchantId.toLowerCase();
         remove(ref(database, `all_transactions/${txId}`)).catch(() => {});
+        deleteDepositLink(txId).catch(() => {});
         if (txMerchantId) {
           remove(ref(database, `merchants/${txMerchantId}/transactions/${txId}`)).catch(() => {});
           if (txLowerId !== txMerchantId) {
@@ -1116,6 +1150,110 @@ export default function App() {
       syncToFirebase(undefined, updated);
       return updated;
     });
+  };
+
+  const handleBalanceTransfer = async (
+    recipient: MerchantProfile,
+    amount: number,
+    note?: string
+  ): Promise<{ ok: boolean; transferId?: string; message: string }> => {
+    const cleanAmount = Number(amount) || 0;
+    const rate = 120;
+    const bdtDeductAmount = Math.round(cleanAmount * rate * 100) / 100;
+    const senderId = (merchant.merchantId || '').trim();
+    const recipientId = (recipient.merchantId || '').trim();
+
+    if (!senderId || !recipientId || senderId.toLowerCase() === recipientId.toLowerCase()) {
+      return { ok: false, message: 'অবৈধ প্রাপক অ্যাকাউন্ট।' };
+    }
+    if (cleanAmount < 5) {
+      return { ok: false, message: 'সর্বনিম্ন ট্রান্সফার পরিমাণ $৫ USDT।' };
+    }
+    if (bdtDeductAmount > Number(merchant.balance || 0)) {
+      return {
+        ok: false,
+        message: `আপনার অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই। $${cleanAmount} USDT ট্রান্সফার করতে ৳${bdtDeductAmount.toLocaleString('en-BD')} BDT প্রয়োজন (রেট: ১২০ টাকা)। আপনার বর্তমান ব্যালেন্স: ৳${Number(merchant.balance || 0).toLocaleString('en-BD')} BDT।`,
+      };
+    }
+
+    const transferId = 'TRF' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + Math.random().toString(36).substring(2, 6).toUpperCase();
+    const createdAt = new Date().toISOString();
+
+    let latestRecipient: MerchantProfile = { ...recipient };
+    if (database) {
+      try {
+        const snap = await get(ref(database, `merchants/${recipientId}/profile`));
+        if (snap.exists()) {
+          latestRecipient = { ...latestRecipient, ...snap.val() };
+        } else {
+          const dirSnap = await get(ref(database, `merchants_directory/${recipientId}`));
+          if (dirSnap.exists()) {
+            latestRecipient = { ...latestRecipient, ...dirSnap.val() };
+          }
+        }
+      } catch {}
+    }
+
+    const updatedSender: MerchantProfile = {
+      ...merchant,
+      balance: Math.max(0, Number(merchant.balance || 0) - bdtDeductAmount),
+    };
+    const updatedRecipient: MerchantProfile = {
+      ...latestRecipient,
+      merchantId: recipientId,
+      balance: Number(latestRecipient.balance || 0) + bdtDeductAmount,
+    };
+
+    setMerchant(updatedSender);
+    syncToFirebase(undefined, updatedSender);
+    syncToFirebase(undefined, updatedRecipient);
+
+    try {
+      const savedAll = localStorage.getItem('chaopaopay_all_merchants');
+      let list: MerchantProfile[] = savedAll ? JSON.parse(savedAll) : [];
+      if (!Array.isArray(list)) list = [];
+      const upsert = (m: MerchantProfile) => {
+        const idx = list.findIndex((item) => item.merchantId?.trim().toLowerCase() === m.merchantId.trim().toLowerCase());
+        if (idx >= 0) list[idx] = { ...list[idx], ...m };
+        else list.push(m);
+      };
+      upsert(updatedSender);
+      upsert(updatedRecipient);
+      localStorage.setItem('chaopaopay_all_merchants', JSON.stringify(list));
+    } catch {}
+
+    const record: BalanceTransferRecord = {
+      id: transferId,
+      transferId,
+      fromMerchantId: senderId,
+      fromMerchantName: merchant.name || senderId,
+      toMerchantId: recipientId,
+      toMerchantName: updatedRecipient.name || recipientId,
+      amount: cleanAmount,
+      bdtAmount: bdtDeductAmount,
+      rate,
+      ...(note ? { note } : {}),
+      createdAt,
+      status: 'Success',
+    };
+
+    try {
+      const savedTrf = localStorage.getItem('chaopaopay_balance_transfers');
+      const existing: BalanceTransferRecord[] = savedTrf ? JSON.parse(savedTrf) : [];
+      const nextList = [record, ...(Array.isArray(existing) ? existing : [])];
+      localStorage.setItem('chaopaopay_balance_transfers', JSON.stringify(nextList));
+    } catch {}
+
+    if (database) {
+      await set(ref(database, `balance_transfers/${transferId}`), record).catch(() => {});
+    }
+
+    window.dispatchEvent(new CustomEvent('merchantUpdated', { detail: updatedSender }));
+    return {
+      ok: true,
+      transferId,
+      message: `$${cleanAmount.toFixed(2)} USDT (৳${bdtDeductAmount.toLocaleString('en-BD')} BDT) সফলভাবে ট্রান্সফার করা হয়েছে। ব্যালেন্স থেকে ১২০ টাকা রেটে ৳${bdtDeductAmount.toLocaleString('en-BD')} BDT কর্তন করা হয়েছে।`,
+    };
   };
 
   const handleNavigateToTransactions = (filter: 'All' | 'Payin' | 'Payout') => {
@@ -1243,7 +1381,7 @@ export default function App() {
                   alt="Tkpaybd.site Logo" 
                   className="w-full h-full object-cover"
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src = 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjmTmkRzTlTL7cPJbnOZVeCuyoJw8wLd4-Nm1fgr_XpiBsbe6na7LozF8YRpTQDKrbAMewkhZkcyH6a5S92l-uwrs85TVXnt9V_diWaPTCLdkuuLgDjzn37aMY-Z1Fbdwjlmgd8vUPgQvR5zX9SdSoCwMKA6fnqWOPZEMgvgRzvM3b856zUdP3O4hpOpgo/s640/IMG_20261020_165816_710.jpg';
+                    (e.target as HTMLImageElement).src = '/favicon-192x192.png';
                   }}
                 />
               </div>
@@ -1344,8 +1482,20 @@ export default function App() {
                       : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                   }`}
                 >
-                  <span className="text-emerald-600 font-bold">↓</span>
-                  <span>Deposit</span>
+                  <span className="text-emerald-600 font-bold">＋</span>
+                  <span>Add Balance</span>
+                </button>
+
+                <button
+                  onClick={() => setActiveTab('transfer')}
+                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl font-medium transition-all cursor-pointer ${
+                    activeTab === 'transfer' 
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100' 
+                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  }`}
+                >
+                  <span className="text-indigo-600 font-bold">⇄</span>
+                  <span>Balance Transfer</span>
                 </button>
 
                 <button
@@ -1457,10 +1607,16 @@ export default function App() {
 
           {/* Balance in Desktop Sidebar */}
           <div className="p-4 border-t border-gray-100 bg-gray-50/50">
-
             <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-4 text-white shadow-md">
               <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mb-1">Available Balance</p>
               <h3 className="text-xl font-extrabold tracking-tight">৳{merchant.balance.toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BDT</h3>
+              <button
+                type="button"
+                onClick={() => setActiveTab('deposit')}
+                className="mt-3 w-full py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/20 transition cursor-pointer active:scale-[0.98]"
+              >
+                <span>+ Add Balance</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1510,23 +1666,28 @@ export default function App() {
               onApprovePayout={handleAdminApprovePayout}
               onRejectPayout={handleAdminRejectPayout}
               onDeleteTransaction={handleAdminDeleteTransaction}
+              onAddTransaction={handleAddTransaction}
               onUpdateSiteSettings={handleUpdateSiteSettings}
               onUpdateMerchant={handleUpdateMerchant}
               onSwitchMerchant={handleSwitchMerchant}
+              onOpenCheckout={(txId, amount, method, mId) => setCheckoutData({ txId, amount, method, merchantId: mId || merchant.merchantId })}
+              onSelectTransaction={(tx) => setSelectedTx(tx)}
+              onNavigateToSettings={() => setActiveTab('settings')}
             />
           )}
 
           {activeTab === 'deposit' && (
-            <DepositModal 
-              merchantId={merchant.merchantId}
-              currentBalance={merchant.balance}
-              commissionPayin={(merchant.isCommissionActive !== false && merchant.commissionStatus !== 'Inactive' && merchant.commissionStatus !== 'Deactive') ? Number(merchant.commissionPayin ?? 0) : 0}
-              transactions={transactions.filter(t => (t.merchantId || '').trim().toLowerCase() === merchant.merchantId.trim().toLowerCase())}
-              onAddTransaction={handleAddTransaction}
+            <AddBalanceModal
+              merchant={merchant}
               onSuccessReturn={() => setActiveTab('dashboard')}
-              onSelectTransaction={(tx) => setSelectedTx(tx)}
-              onOpenCheckout={(txId, amount, method, mId) => setCheckoutData({ txId, amount, method, merchantId: mId || merchant.merchantId })}
-              onNavigateToSettings={() => setActiveTab('settings')}
+            />
+          )}
+
+          {activeTab === 'transfer' && (
+            <BalanceTransferModal
+              merchant={merchant}
+              onTransferBalance={handleBalanceTransfer}
+              onSuccessReturn={() => setActiveTab('dashboard')}
             />
           )}
 

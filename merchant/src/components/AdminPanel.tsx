@@ -28,20 +28,31 @@ import {
   Shield,
   ExternalLink,
   ChevronRight,
-  Trash2
+  Trash2,
+  Link2,
+  Lock,
+  KeyRound
 } from 'lucide-react';
-import { Transaction, MerchantProfile, VerificationRequest, DepositWalletNumber } from '../types';
+import { Transaction, MerchantProfile, VerificationRequest, DepositWalletNumber, DepositLinkItem, AddBalanceRequest } from '../types';
 import { BKASH_LOGO_URL, ROCKET_LOGO_URL, NAGAD_LOGO_URL } from '../constants/logos';
 import { database } from '../firebase';
-import { ref, set, onValue } from 'firebase/database';
+import { ref, set, onValue, get } from 'firebase/database';
 import { getVerificationRequests } from '../utils/verificationService';
 import { defaultMerchantsList } from '../mockData';
 import { 
   getAllDepositNumbers, 
   saveMerchantDepositNumbers, 
   deleteMerchantDepositNumber, 
-  getMerchantDepositNumbers 
+  getMerchantDepositNumbers,
+  getValidRandomWalletNumber
 } from '../utils/wallet';
+import {
+  saveDepositLink,
+  updateDepositLinkControl,
+  deleteDepositLink,
+  subscribeDepositLinks
+} from '../utils/depositLinks';
+import { DepositModal } from './DepositModal';
 
 interface AdminPanelProps {
   merchant: MerchantProfile;
@@ -51,9 +62,13 @@ interface AdminPanelProps {
   onApprovePayout: (txId: string) => void;
   onRejectPayout: (txId: string) => void;
   onDeleteTransaction?: (txId: string) => void;
+  onAddTransaction?: (tx: Transaction) => void;
   onUpdateSiteSettings?: (siteUrl: string, avatarUrl: string) => void;
   onUpdateMerchant?: (updated: MerchantProfile) => void;
   onSwitchMerchant?: (targetMerchant: MerchantProfile) => void;
+  onOpenCheckout?: (txId: string, amount: number, method: 'bKash' | 'Nagad' | 'Rocket', merchantId?: string) => void;
+  onSelectTransaction?: (tx: Transaction) => void;
+  onNavigateToSettings?: () => void;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -64,9 +79,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onApprovePayout,
   onRejectPayout,
   onDeleteTransaction,
+  onAddTransaction,
   onUpdateSiteSettings,
   onUpdateMerchant,
-  onSwitchMerchant
+  onSwitchMerchant,
+  onOpenCheckout,
+  onSelectTransaction,
+  onNavigateToSettings
 }) => {
   const [filterType, setFilterType] = useState<'PendingDeposit' | 'PendingWithdrawal' | 'AllDeposit' | 'AllWithdrawal'>('PendingDeposit');
   const [searchTerm, setSearchTerm] = useState('');
@@ -730,7 +749,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setTimeout(() => setFeedbackMsg(null), 3500);
   };
 
-  const [adminSection, setAdminSection] = useState<'wallets' | 'transactions' | 'accounts' | 'verifications'>('wallets');
+  const [adminSection, setAdminSection] = useState<'wallets' | 'transactions' | 'accounts' | 'verifications' | 'deposit_links'>('wallets');
+  const [isSuperAdminTabUnlocked, setIsSuperAdminTabUnlocked] = useState<boolean>(false);
+  const [superAdminPinInput, setSuperAdminPinInput] = useState<string>('');
+  const [superAdminPinError, setSuperAdminPinError] = useState<string>('');
+  const [depositLinks, setDepositLinks] = useState<DepositLinkItem[]>([]);
+  const [newLinkMerchantId, setNewLinkMerchantId] = useState<string>(merchant.merchantId || 'M20241018');
+  const [newLinkMethod, setNewLinkMethod] = useState<'bKash' | 'Nagad' | 'Rocket'>('bKash');
+  const [newLinkAmount, setNewLinkAmount] = useState<string>('500');
+  const [newLinkNote, setNewLinkNote] = useState<string>('');
+  const [linkSearchTerm, setLinkSearchTerm] = useState<string>('');
   const [depositNumbers, setDepositNumbers] = useState<DepositWalletNumber[]>(() => {
     return getAllDepositNumbers();
   });
@@ -743,6 +771,279 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newNumLimit, setNewNumLimit] = useState('50000');
   const [newNumLabel, setNewNumLabel] = useState<'Personal' | 'Agent'>('Personal');
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsSuperAdminTabUnlocked(false);
+    setSuperAdminPinInput('');
+    setSuperAdminPinError('');
+  }, [merchant.merchantId]);
+
+  const handleUnlockSuperAdminTab = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (superAdminPinInput.trim() === '1446') {
+      setIsSuperAdminTabUnlocked(true);
+      setSuperAdminPinInput('');
+      setSuperAdminPinError('');
+    } else {
+      setSuperAdminPinError('ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিন।');
+    }
+  };
+
+  const [addBalanceRequests, setAddBalanceRequests] = useState<AddBalanceRequest[]>(() => {
+    try {
+      const saved = localStorage.getItem('chaopaopay_add_balance_requests');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const unsub = subscribeDepositLinks(setDepositLinks);
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!isSuperAdmin || !database) return;
+    const reqRef = ref(database, 'add_balance_requests');
+    const unsub = onValue(reqRef, (snap) => {
+      if (snap.exists()) {
+        const raw = snap.val();
+        const list = (Array.isArray(raw) ? raw : Object.values(raw)) as AddBalanceRequest[];
+        const valid = list
+          .filter((r) => r && r.requestId)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setAddBalanceRequests(valid);
+        try {
+          localStorage.setItem('chaopaopay_add_balance_requests', JSON.stringify(valid));
+        } catch {}
+      } else {
+        setAddBalanceRequests([]);
+      }
+    });
+    return () => unsub();
+  }, [isSuperAdmin]);
+
+  const handleApproveAddBalance = async (req: AddBalanceRequest) => {
+    if (req.status !== 'Pending') return;
+    const targetId = (req.merchantId || '').trim();
+    const lowerId = targetId.toLowerCase();
+    const upperId = targetId.toUpperCase();
+    const isUsdt = req.method === 'USDT';
+    const creditAmount = isUsdt ? Math.round(Number(req.amount || 0) * 120 * 100) / 100 : Number(req.amount || 0);
+    const updatedReq: AddBalanceRequest = {
+      ...req,
+      status: 'Approved',
+      bdtAmount: creditAmount,
+      rate: isUsdt ? 120 : 1,
+    };
+
+    const nextReqs = addBalanceRequests.map((r) =>
+      r.requestId === req.requestId ? updatedReq : r
+    );
+    setAddBalanceRequests(nextReqs);
+    try {
+      localStorage.setItem('chaopaopay_add_balance_requests', JSON.stringify(nextReqs));
+    } catch {}
+
+    let baseProfile: MerchantProfile =
+      allAccounts.find((a) => a.merchantId && a.merchantId.trim().toLowerCase() === lowerId) ||
+      ({
+        merchantId: targetId,
+        name: req.merchantName || targetId,
+        email: `${lowerId}@tkpaybd.site`,
+        phone: req.senderPhone || '',
+        avatar: 'M',
+        balance: 0,
+        totalDeposits: 0,
+        depositCount: 0,
+        todayDeposits: 0,
+        totalWithdrawals: 0,
+        withdrawalCount: 0,
+        todayWithdrawals: 0,
+        kycStatus: 'Verified',
+      } as MerchantProfile);
+
+    if (database) {
+      await set(ref(database, `add_balance_requests/${req.requestId}`), updatedReq).catch(() => {});
+      try {
+        const snap = await get(ref(database, `merchants/${targetId}/profile`));
+        if (snap.exists()) {
+          baseProfile = { ...baseProfile, ...snap.val() };
+        } else {
+          const lowerSnap = await get(ref(database, `merchants/${lowerId}/profile`));
+          if (lowerSnap.exists()) {
+            baseProfile = { ...baseProfile, ...lowerSnap.val() };
+          }
+        }
+      } catch {}
+    }
+
+    // Directly add to main balance (মূল ব্যালেন্স) ONLY — do NOT add to totalDeposits / depositCount / todayDeposits
+    const updatedProfile: MerchantProfile = {
+      ...baseProfile,
+      merchantId: baseProfile.merchantId || targetId,
+      balance: Number(baseProfile.balance || 0) + creditAmount,
+    };
+
+    if (database) {
+      try {
+        await Promise.all([
+          set(ref(database, `merchants/${targetId}/profile`), updatedProfile),
+          set(ref(database, `merchants/${lowerId}/profile`), updatedProfile),
+          set(ref(database, `merchants/${upperId}/profile`), updatedProfile),
+          set(ref(database, `merchants_directory/${targetId}`), updatedProfile),
+          set(ref(database, `merchants_directory/${lowerId}`), updatedProfile),
+          set(ref(database, `merchants_directory/${upperId}`), updatedProfile),
+        ]);
+      } catch {}
+    }
+
+    setAllAccounts((prev) =>
+      prev.map((a) =>
+        a.merchantId && a.merchantId.trim().toLowerCase() === lowerId ? updatedProfile : a
+      )
+    );
+
+    try {
+      const savedAll = localStorage.getItem('chaopaopay_all_merchants');
+      let list: MerchantProfile[] = savedAll ? JSON.parse(savedAll) : [];
+      if (!Array.isArray(list)) list = [];
+      const idx = list.findIndex((m) => m.merchantId && m.merchantId.trim().toLowerCase() === lowerId);
+      if (idx >= 0) list[idx] = updatedProfile;
+      else list.push(updatedProfile);
+      localStorage.setItem('chaopaopay_all_merchants', JSON.stringify(list));
+
+      const curSaved = localStorage.getItem('chaopaopay_merchant');
+      if (curSaved) {
+        const curM = JSON.parse(curSaved);
+        if (curM.merchantId && curM.merchantId.trim().toLowerCase() === lowerId) {
+          localStorage.setItem('chaopaopay_merchant', JSON.stringify(updatedProfile));
+        }
+      }
+      window.dispatchEvent(new CustomEvent('merchantUpdated', { detail: updatedProfile }));
+      window.dispatchEvent(new Event('storage'));
+    } catch {}
+
+    if (onUpdateMerchant && lowerId === currentMId.toLowerCase()) {
+      onUpdateMerchant(updatedProfile);
+    }
+
+    setFeedbackMsg({
+      text: isUsdt
+        ? `Add Balance (${req.requestId}) অনুমোদন হয়েছে — ${targetId} এর মূল ব্যালেন্সে $${req.amount} = ৳${creditAmount.toLocaleString('en-BD')} BDT যোগ হয়েছে (রেট: ১২০ টাকা)।`
+        : `Add Balance (${req.requestId}) অনুমোদন হয়েছে — ${targetId} এর মূল ব্যালেন্সে ৳${creditAmount.toLocaleString('en-BD')} BDT যোগ হয়েছে।`,
+      type: 'success',
+    });
+    setTimeout(() => setFeedbackMsg(null), 4000);
+  };
+
+  const handleRejectAddBalance = async (req: AddBalanceRequest) => {
+    if (req.status !== 'Pending') return;
+    const updatedReq: AddBalanceRequest = { ...req, status: 'Rejected' };
+    const nextReqs = addBalanceRequests.map((r) =>
+      r.requestId === req.requestId ? updatedReq : r
+    );
+    setAddBalanceRequests(nextReqs);
+    try {
+      localStorage.setItem('chaopaopay_add_balance_requests', JSON.stringify(nextReqs));
+    } catch {}
+    if (database) {
+      await set(ref(database, `add_balance_requests/${req.requestId}`), updatedReq).catch(() => {});
+    }
+    setFeedbackMsg({
+      text: `Add Balance (${req.requestId}) বাতিল করা হয়েছে।`,
+      type: 'error',
+    });
+    setTimeout(() => setFeedbackMsg(null), 3500);
+  };
+
+  const handleCreateAdminDepositLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(newLinkAmount) || 0;
+    if (amt < 100 || amt > 50000) {
+      setFeedbackMsg({ text: 'টাকার পরিমাণ সর্বনিম্ন ৳১০০ এবং সর্বোচ্চ ৳৫০,০০০ হতে হবে।', type: 'error' });
+      setTimeout(() => setFeedbackMsg(null), 3500);
+      return;
+    }
+
+    const targetMerchantId = (newLinkMerchantId || merchant.merchantId || 'M20241018').trim();
+    const randomId = 'DEP' + new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14) + Math.random().toString(36).substring(2, 6).toUpperCase();
+    const assignedNum = getValidRandomWalletNumber(newLinkMethod, targetMerchantId);
+    const originUrl = window.location.origin || 'https://tkpaybd.site';
+    const targetPath = window.location.pathname || '/merchant/login.php';
+    const shareableUrl = `${originUrl}${targetPath}?pay=${randomId}&m=${encodeURIComponent(targetMerchantId)}`;
+
+    const targetProfile = allAccounts.find(a => a.merchantId.trim().toLowerCase() === targetMerchantId.toLowerCase());
+    const commRate = Number(targetProfile?.commissionPayin ?? 0);
+    const commissionEarned = (amt * commRate) / 100;
+
+    const newTx: Transaction = {
+      id: 'tx_' + Date.now(),
+      transactionId: randomId,
+      merchantId: targetMerchantId,
+      type: 'Payin',
+      amount: amt,
+      currency: 'BDT',
+      status: 'Pending',
+      method: newLinkMethod,
+      customerPhone: newLinkNote.trim() ? `Link: ${newLinkNote.trim()}` : '123455',
+      customerName: 'Merchant Deposit',
+      createdAt: new Date().toISOString(),
+      charge: commissionEarned,
+      walletNumber: assignedNum,
+    };
+
+    if (onAddTransaction) {
+      onAddTransaction(newTx);
+    }
+
+    await saveDepositLink({
+      id: randomId,
+      transactionId: randomId,
+      merchantId: targetMerchantId,
+      amount: amt,
+      method: newLinkMethod,
+      link: shareableUrl,
+      isActive: true,
+      createdBy: 'superadmin',
+      note: newLinkNote.trim() || undefined,
+      createdAt: newTx.createdAt,
+      status: 'Pending',
+    });
+
+    setNewLinkNote('');
+    setFeedbackMsg({
+      text: `ডিপোজিট লিংক (${randomId}) সফলভাবে তৈরি ও সুপার এডমিন প্যানেলে যুক্ত হয়েছে!`,
+      type: 'success'
+    });
+    setTimeout(() => setFeedbackMsg(null), 3500);
+  };
+
+  const handleToggleDepositLink = async (item: DepositLinkItem) => {
+    const nextState = item.isActive === false ? true : false;
+    await updateDepositLinkControl(item.transactionId, { isActive: nextState });
+    setFeedbackMsg({
+      text: nextState
+        ? `ডিপোজিট লিংক (${item.transactionId}) চালু (Active) করা হয়েছে।`
+        : `ডিপোজিট লিংক (${item.transactionId}) বন্ধ (Disabled) করা হয়েছে।`,
+      type: nextState ? 'success' : 'error'
+    });
+    setTimeout(() => setFeedbackMsg(null), 3000);
+  };
+
+  const handleRemoveDepositLink = async (item: DepositLinkItem) => {
+    await deleteDepositLink(item.transactionId);
+    if (onDeleteTransaction) {
+      onDeleteTransaction(item.transactionId);
+    }
+    setFeedbackMsg({
+      text: `ডিপোজিট লিংক (${item.transactionId}) রিমুভ করা হয়েছে।`,
+      type: 'success'
+    });
+    setTimeout(() => setFeedbackMsg(null), 3000);
+  };
 
   const handleCopyText = (text: string) => {
     try {
@@ -966,6 +1267,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {pendingDeposits.length + pendingWithdrawals.length}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminSection('deposit_links')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer shrink-0 ${
+            adminSection === 'deposit_links'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+              : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100/80'
+          }`}
+        >
+          {isSuperAdminTabUnlocked ? <ShieldCheck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+          <span>সুপার এডমিন</span>
         </button>
 
         {isSuperAdmin && (
@@ -1935,6 +2249,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
 
+          {/* Pending Add Balance Requests for Super Admin */}
+          {isSuperAdmin && addBalanceRequests.filter((r) => r.status === 'Pending').length > 0 && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold text-emerald-900">
+                  পেন্ডিং Add Balance রিকোয়েস্ট ({addBalanceRequests.filter((r) => r.status === 'Pending').length})
+                </h4>
+              </div>
+              <div className="space-y-2">
+                {addBalanceRequests
+                  .filter((r) => r.status === 'Pending')
+                  .map((req) => (
+                    <div
+                      key={req.requestId}
+                      className="bg-white border border-emerald-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-bold text-slate-900 font-mono truncate">
+                          {req.requestId} · {req.merchantId} · {req.method}
+                        </p>
+                        <p className="text-[11px] text-slate-600 truncate">
+                          পরিমাণ:{' '}
+                          <strong className="text-emerald-700">
+                            {req.method === 'USDT'
+                              ? `$${req.amount} USDT = ৳${(Number(req.amount || 0) * 120).toLocaleString('en-BD')} BDT (রেট: ১২০ টাকা)`
+                              : formatBDT(req.amount)}
+                          </strong>{' '}
+                          · Sender: {req.senderPhone} · TrxID: <strong className="font-mono">{req.trxId}</strong>
+                        </p>
+                        <p className="text-[10px] font-semibold text-emerald-700">
+                          * অনুমোদন করলে সরাসরি মূল ব্যালেন্সে যোগ হবে (ডিপোজিট হিসাবে নয়)
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveAddBalance(req)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>অনুমোদন</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRejectAddBalance(req)}
+                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>বাতিল</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
           {/* Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 custom-scrollbar">
             <button
@@ -2146,6 +2517,99 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               })
             )}
           </div>
+        </div>
+      )}
+
+      {/* সুপার এডমিন: Password Gate (1446) + Deposit + Deposit Links Add & Control */}
+      {adminSection === 'deposit_links' && !isSuperAdminTabUnlocked && (
+        <div className="bg-white rounded-3xl p-6 sm:p-10 shadow-sm border border-gray-200/80 max-w-md mx-auto my-4">
+          <div className="text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto border border-indigo-100 shadow-xs">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-gray-900 text-lg">সুপার এডমিন পাসওয়ার্ড</h3>
+              <p className="text-xs text-gray-500 mt-1">
+                Deposit অপশন ব্যবহার করতে পাসওয়ার্ড লিখুন
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleUnlockSuperAdminTab} className="mt-6 space-y-4">
+            <div className="relative">
+              <KeyRound className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
+              <input
+                type="password"
+                inputMode="numeric"
+                autoFocus
+                value={superAdminPinInput}
+                onChange={(e) => {
+                  setSuperAdminPinInput(e.target.value);
+                  setSuperAdminPinError('');
+                }}
+                placeholder="পাসওয়ার্ড লিখুন"
+                className="w-full bg-slate-50 border-2 border-gray-200 focus:border-indigo-600 focus:bg-white rounded-2xl pl-10 pr-4 py-3 text-sm font-black tracking-widest text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition"
+              />
+            </div>
+
+            {superAdminPinError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
+                <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>{superAdminPinError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-extrabold py-3 px-5 rounded-2xl shadow-md shadow-indigo-600/20 transition text-xs sm:text-sm cursor-pointer active:scale-[0.99]"
+            >
+              আনলক করুন (Unlock)
+            </button>
+          </form>
+        </div>
+      )}
+
+      {adminSection === 'deposit_links' && isSuperAdminTabUnlocked && (
+        <div className="space-y-6">
+          <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-900">
+              <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>সুপার এডমিন প্যানেল আনলক করা হয়েছে</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsSuperAdminTabUnlocked(false);
+                setSuperAdminPinInput('');
+                setSuperAdminPinError('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-gray-700 hover:text-rose-700 border border-gray-200 hover:border-rose-200 text-xs font-bold transition cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>লক করুন</span>
+            </button>
+          </div>
+
+          <DepositModal
+            embedded={true}
+            merchantId={merchant.merchantId}
+            currentBalance={merchant.balance}
+            commissionPayin={(merchant.isCommissionActive !== false && merchant.commissionStatus !== 'Inactive' && merchant.commissionStatus !== 'Deactive') ? Number(merchant.commissionPayin ?? 0) : 0}
+            transactions={transactions.filter(t => (t.merchantId || '').trim().toLowerCase() === currentMId.toLowerCase())}
+            onAddTransaction={(tx) => {
+              if (onAddTransaction) onAddTransaction(tx);
+            }}
+            onSuccessReturn={() => setAdminSection('wallets')}
+            onSelectTransaction={(tx) => {
+              if (onSelectTransaction) onSelectTransaction(tx);
+            }}
+            onOpenCheckout={(txId, amount, method, mId) => {
+              if (onOpenCheckout) onOpenCheckout(txId, amount, method, mId);
+            }}
+            onNavigateToSettings={() => {
+              if (onNavigateToSettings) onNavigateToSettings();
+            }}
+          />
         </div>
       )}
     </div>

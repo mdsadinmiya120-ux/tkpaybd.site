@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, Check, Copy, ChevronDown, User, Shield, ArrowRight } from 'lucide-react';
+import { Menu, Check, Copy, ChevronDown, Shield } from 'lucide-react';
 import { MerchantProfile } from '../types';
 import { defaultMerchantsList } from '../mockData';
+import { APP_LOGO_URL } from '../constants/logos';
 
 interface HeaderProps {
   onOpenSidebar: () => void;
@@ -73,7 +74,8 @@ export const Header: React.FC<HeaderProps> = ({
     switch(activeTab) {
       case 'dashboard': return 'Dashboard';
       case 'transactions': return 'Transactions';
-      case 'deposit': return 'Deposit';
+      case 'deposit': return 'Add Balance';
+      case 'transfer': return 'Balance Transfer';
       case 'payout': return 'Withdraw';
       case 'apikeys': return 'API Keys';
       case 'documentation': return 'API Docs';
@@ -268,8 +270,15 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl font-semibold text-xs text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 transition cursor-pointer shadow-2xs"
             title="Profile Details"
           >
-            <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <User className="w-3.5 h-3.5" />
+            <div className="w-7 h-7 rounded-lg bg-white border border-gray-200/80 flex items-center justify-center overflow-hidden shadow-2xs">
+              <img
+                src={APP_LOGO_URL}
+                alt="TKPayBD Profile"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = '/favicon-192x192.png';
+                }}
+              />
             </div>
             <span className="hidden md:inline font-mono font-bold">{merchant.merchantId}</span>
             <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
@@ -279,8 +288,15 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-3xl shadow-2xl border border-gray-200/90 p-4 z-50 text-xs animate-in fade-in duration-150 space-y-3">
               {/* User Profile Summary Header */}
               <div className="flex items-center gap-3 p-3 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100/80 rounded-2xl">
-                <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm shrink-0">
-                  {merchant.name ? merchant.name.charAt(0).toUpperCase() : 'M'}
+                <div className="w-11 h-11 rounded-2xl bg-white border border-indigo-100 flex items-center justify-center overflow-hidden shadow-sm shrink-0">
+                  <img
+                    src={APP_LOGO_URL}
+                    alt="TKPayBD Profile"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = '/favicon-192x192.png';
+                    }}
+                  />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h4 className="font-extrabold text-gray-900 text-sm truncate">{merchant.name || 'Merchant User'}</h4>

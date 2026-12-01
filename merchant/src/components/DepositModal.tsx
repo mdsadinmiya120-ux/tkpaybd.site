@@ -15,6 +15,7 @@ import {
 import { Transaction, DepositWalletNumber } from '../types';
 import { BKASH_LOGO_URL, ROCKET_LOGO_URL, NAGAD_LOGO_URL } from '../constants/logos';
 import { getValidRandomWalletNumber, getMerchantDepositNumbers } from '../utils/wallet';
+import { saveDepositLink } from '../utils/depositLinks';
 
 interface DepositModalProps {
   merchantId: string;
@@ -26,6 +27,7 @@ interface DepositModalProps {
   onSelectTransaction: (tx: Transaction) => void;
   onOpenCheckout: (txId: string, amount: number, method: 'bKash' | 'Nagad' | 'Rocket', merchantId?: string) => void;
   onNavigateToSettings?: () => void;
+  embedded?: boolean;
 }
 
 export const DepositModal: React.FC<DepositModalProps> = ({ 
@@ -37,7 +39,8 @@ export const DepositModal: React.FC<DepositModalProps> = ({
   onSuccessReturn,
   onSelectTransaction,
   onOpenCheckout,
-  onNavigateToSettings
+  onNavigateToSettings,
+  embedded = false
 }) => {
   const [amount, setAmount] = useState('500');
   const [method, setMethod] = useState<'bKash' | 'Nagad' | 'Rocket'>('bKash');
@@ -129,15 +132,31 @@ export const DepositModal: React.FC<DepositModalProps> = ({
       };
 
       onAddTransaction(newTx);
+
+      const originUrl = window.location.origin || 'https://tkpaybd.site';
+      const targetPath = window.location.pathname || '/merchant/login.php';
+      const shareableUrl = `${originUrl}${targetPath}?pay=${randomId}&m=${encodeURIComponent(merchantId)}`;
+
+      saveDepositLink({
+        id: randomId,
+        transactionId: randomId,
+        merchantId,
+        amount: numAmount,
+        method,
+        link: shareableUrl,
+        isActive: true,
+        createdBy: 'merchant',
+        createdAt: newTx.createdAt,
+        status: 'Pending',
+      }).catch(() => {});
+
       setLoading(false);
 
       if (generateLink) {
-        const originUrl = window.location.origin || 'https://tkpaybd.site';
-        const targetPath = window.location.pathname || '/merchant/login.php';
         setSuccessResult({
           id: randomId,
           amount: numAmount,
-          link: `${originUrl}${targetPath}?pay=${randomId}&m=${encodeURIComponent(merchantId)}`
+          link: shareableUrl
         });
       } else {
         // Directly open the cashier screen
@@ -153,7 +172,7 @@ export const DepositModal: React.FC<DepositModalProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5 pb-16">
+    <div className={embedded ? 'space-y-5' : 'max-w-2xl mx-auto space-y-5 pb-16'}>
       {/* 1. TOP STATS BAR */}
       <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-100 grid grid-cols-3 gap-2 sm:gap-4 text-center">
         <div className="p-2 sm:p-3 border-r border-gray-100">
@@ -487,98 +506,102 @@ export const DepositModal: React.FC<DepositModalProps> = ({
         </div>
       )}
 
-      {/* 3. HOW IT WORKS CARD */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-3.5">
-        <h3 className="font-extrabold text-gray-900 text-sm flex items-center gap-2">
-          <HelpCircle className="w-4 h-4 text-indigo-600" /> ডিপোজিট যেভাবে কাজ করে
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-600">
-          <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
-            <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">১</span>
-            <div>
-              <p className="font-bold text-gray-900">মেথড ও পরিমাণ নির্বাচন</p>
-              <p className="text-[11px] text-gray-500 mt-0.5">bKash, Nagad বা Rocket সিলেক্ট করে টাকার অংক দিন।</p>
+      {!embedded && (
+        <>
+          {/* 3. HOW IT WORKS CARD */}
+          <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-3.5">
+            <h3 className="font-extrabold text-gray-900 text-sm flex items-center gap-2">
+              <HelpCircle className="w-4 h-4 text-indigo-600" /> ডিপোজিট যেভাবে কাজ করে
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-600">
+              <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">১</span>
+                <div>
+                  <p className="font-bold text-gray-900">মেথড ও পরিমাণ নির্বাচন</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">bKash, Nagad বা Rocket সিলেক্ট করে টাকার অংক দিন।</p>
+                </div>
+              </div>
+              <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">২</span>
+                <div>
+                  <p className="font-bold text-gray-900">ক্যাশআউট / সেন্ড মানি</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">প্রদর্শিত নির্দিষ্ট নম্বরে সঠিক পরিমাণ টাকা পাঠান।</p>
+                </div>
+              </div>
+              <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">৩</span>
+                <div>
+                  <p className="font-bold text-gray-900">TrxID সাবমিট করুন</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">পেমেন্ট শেষে পাওয়া TrxID বক্সে লিখে নিশ্চিত করুন।</p>
+                </div>
+              </div>
+              <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-xl bg-emerald-100 text-emerald-700 font-extrabold flex items-center justify-center shrink-0 text-xs">৪</span>
+                <div>
+                  <p className="font-bold text-emerald-900">স্বয়ংক্রিয় ব্যালেন্স যোগ</p>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">যাচাইয়ের পর মুহূর্তেই আপনার একাউন্টে ব্যালেন্স যুক্ত হবে।</p>
+                </div>
+              </div>
             </div>
           </div>
-          <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
-            <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">২</span>
-            <div>
-              <p className="font-bold text-gray-900">ক্যাশআউট / সেন্ড মানি</p>
-              <p className="text-[11px] text-gray-500 mt-0.5">প্রদর্শিত নির্দিষ্ট নম্বরে সঠিক পরিমাণ টাকা পাঠান।</p>
-            </div>
-          </div>
-          <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
-            <span className="w-6 h-6 rounded-xl bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center shrink-0 text-xs">৩</span>
-            <div>
-              <p className="font-bold text-gray-900">TrxID সাবমিট করুন</p>
-              <p className="text-[11px] text-gray-500 mt-0.5">পেমেন্ট শেষে পাওয়া TrxID বক্সে লিখে নিশ্চিত করুন।</p>
-            </div>
-          </div>
-          <div className="p-3 bg-gray-50/70 rounded-2xl border border-gray-100 flex items-start gap-2.5">
-            <span className="w-6 h-6 rounded-xl bg-emerald-100 text-emerald-700 font-extrabold flex items-center justify-center shrink-0 text-xs">৪</span>
-            <div>
-              <p className="font-bold text-emerald-900">স্বয়ংক্রিয় ব্যালেন্স যোগ</p>
-              <p className="text-[11px] text-emerald-700 mt-0.5">যাচাইয়ের পর মুহূর্তেই আপনার একাউন্টে ব্যালেন্স যুক্ত হবে।</p>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* 4. RECENT DEPOSITS TABLE */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="font-extrabold text-gray-900 text-sm sm:text-base">সাম্প্রতিক ডিপোজিট তালিকা</h3>
-          <span className="text-[11px] text-gray-400 font-semibold">{payinTransactions.length}টি লেনদেন</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-gray-100 text-[10px] sm:text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                <th className="pb-3 font-semibold">ট্রানজেকশন আইডি</th>
-                <th className="pb-3 font-semibold">মেথড</th>
-                <th className="pb-3 font-semibold">পরিমাণ</th>
-                <th className="pb-3 font-semibold text-right">স্ট্যাটাস</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 text-xs">
-              {payinTransactions.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-center py-8 text-gray-400">
-                    এখনও কোনো ডিপোজিট সম্পন্ন হয়নি।
-                  </td>
-                </tr>
-              ) : (
-                payinTransactions.slice(0, 10).map((tx) => (
-                  <tr 
-                    key={tx.id} 
-                    onClick={() => onSelectTransaction(tx)}
-                    className="hover:bg-gray-50/80 cursor-pointer transition"
-                  >
-                    <td className="py-3 font-mono font-bold text-gray-800">
-                      {tx.transactionId}
-                    </td>
-                    <td className="py-3 font-bold text-gray-700 uppercase">
-                      {tx.method}
-                    </td>
-                    <td className="py-3 font-extrabold text-gray-900">
-                      {formatBDT(tx.amount)}
-                    </td>
-                    <td className="py-3 text-right">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        tx.status === 'Success' ? 'bg-emerald-100 text-emerald-800' :
-                        tx.status === 'Pending' ? 'bg-amber-100 text-amber-800' :
-                        'bg-red-100 text-red-800'
-                      }`}>
-                        {tx.status}
-                      </span>
-                    </td>
+          {/* 4. RECENT DEPOSITS TABLE */}
+          <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-extrabold text-gray-900 text-sm sm:text-base">সাম্প্রতিক ডিপোজিট তালিকা</h3>
+              <span className="text-[11px] text-gray-400 font-semibold">{payinTransactions.length}টি লেনদেন</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-100 text-[10px] sm:text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+                    <th className="pb-3 font-semibold">ট্রানজেকশন আইডি</th>
+                    <th className="pb-3 font-semibold">মেথড</th>
+                    <th className="pb-3 font-semibold">পরিমাণ</th>
+                    <th className="pb-3 font-semibold text-right">স্ট্যাটাস</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </thead>
+                <tbody className="divide-y divide-gray-50 text-xs">
+                  {payinTransactions.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-8 text-gray-400">
+                        এখনও কোনো ডিপোজিট সম্পন্ন হয়নি।
+                      </td>
+                    </tr>
+                  ) : (
+                    payinTransactions.slice(0, 10).map((tx) => (
+                      <tr 
+                        key={tx.id} 
+                        onClick={() => onSelectTransaction(tx)}
+                        className="hover:bg-gray-50/80 cursor-pointer transition"
+                      >
+                        <td className="py-3 font-mono font-bold text-gray-800">
+                          {tx.transactionId}
+                        </td>
+                        <td className="py-3 font-bold text-gray-700 uppercase">
+                          {tx.method}
+                        </td>
+                        <td className="py-3 font-extrabold text-gray-900">
+                          {formatBDT(tx.amount)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            tx.status === 'Success' ? 'bg-emerald-100 text-emerald-800' :
+                            tx.status === 'Pending' ? 'bg-amber-100 text-amber-800' :
+                            'bg-red-100 text-red-800'
+                          }`}>
+                            {tx.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

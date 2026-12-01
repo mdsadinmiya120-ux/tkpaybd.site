@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { BKASH_LOGO_URL, ROCKET_LOGO_URL, NAGAD_LOGO_URL } from '../constants/logos';
 import { getWalletDetailsForMethod, syncMerchantNumbersFromFirebase, getMerchantDepositNumbers, DepositWalletNumber } from '../utils/wallet';
+import { database } from '../firebase';
+import { ref, onValue } from 'firebase/database';
 
 interface CheckoutViewProps {
   transactionId: string;
@@ -46,6 +48,25 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
   const [inputError, setInputError] = useState('');
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isLinkDisabled, setIsLinkDisabled] = useState(false);
+
+  useEffect(() => {
+    if (!database || !transactionId) return;
+    const unsub = onValue(ref(database, `deposit_links/${transactionId}`), (snap) => {
+      if (snap.exists()) {
+        const val = snap.val();
+        if (val && val.isActive === false) {
+          setIsLinkDisabled(true);
+        } else {
+          setIsLinkDisabled(false);
+        }
+        if (val && val.method && ['bKash', 'Nagad', 'Rocket'].includes(val.method)) {
+          setCurrentMethod(val.method);
+        }
+      }
+    });
+    return () => unsub();
+  }, [transactionId]);
 
   // Determine effective merchantId from prop, URL parameter, or existing transaction
   const effectiveMerchantId = React.useMemo(() => {
@@ -203,6 +224,34 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const formatAmount = (val: number) => {
     return `BDT ${val.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
   };
+
+  if (isLinkDisabled) {
+    return (
+      <div className="min-h-screen bg-[#f3f4f6] flex items-center justify-center p-4 font-sans text-gray-800">
+        <div className="bg-white rounded-3xl max-w-md w-full p-7 text-center space-y-4 shadow-xl border border-rose-100">
+          <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+          <h2 className="font-extrabold text-gray-900 text-lg">পেমেন্ট লিংকটি বর্তমানে বন্ধ রয়েছে</h2>
+          <p className="text-xs text-gray-500 leading-relaxed">
+            সুপার এডমিন প্যানেল থেকে এই ডিপোজিট লিংকটি নিষ্ক্রিয় (Disabled) করা হয়েছে। নতুন লিংকের জন্য অনুগ্রহ করে মার্চেন্ট বা এডমিনের সাথে যোগাযোগ করুন।
+          </p>
+          <p className="text-[11px] font-mono text-gray-400 bg-gray-50 py-1.5 px-3 rounded-lg inline-block">
+            ID: {transactionId}
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={onBackToDashboard}
+              className="w-full py-3 px-4 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs transition cursor-pointer"
+            >
+              ড্যাশবোর্ডে ফিরে যান
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f3f4f6] flex flex-col items-center py-3 sm:py-6 px-2 sm:px-4 font-sans text-gray-800 relative">

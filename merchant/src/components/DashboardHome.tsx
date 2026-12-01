@@ -1,17 +1,19 @@
 import React from 'react';
-import { 
-  CreditCard, 
-  DollarSign, 
-  Plug, 
-  BookOpen, 
-  ShieldCheck, 
-  Settings as SettingsIcon, 
+import {
+  CreditCard,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Plug,
+  BookOpen,
+  ShieldCheck,
+  Settings as SettingsIcon,
   ChevronRight,
   Clock,
   CheckCircle2,
   XCircle,
   Banknote,
-  Percent
+  Percent,
+  Wallet
 } from 'lucide-react';
 import { MerchantProfile, Transaction } from '../types';
 
@@ -20,6 +22,7 @@ interface DashboardHomeProps {
   transactions: Transaction[];
   setActiveTab: (tab: string) => void;
   onSelectTransaction: (tx: Transaction) => void;
+  isSuperAdmin?: boolean;
 }
 
 export const DashboardHome: React.FC<DashboardHomeProps> = ({
@@ -27,25 +30,30 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   transactions,
   setActiveTab,
   onSelectTransaction,
+  isSuperAdmin = false,
 }) => {
   const formatBDT = (amount: number) => {
     return `৳${amount.toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BDT`;
   };
 
-  const isCommissionActive = (merchant.isCommissionActive === false || merchant.commissionStatus === 'Inactive' || merchant.commissionStatus === 'Deactive') ? false : true;
+  const isCommissionActive =
+    merchant.isCommissionActive === false ||
+    merchant.commissionStatus === 'Inactive' ||
+    merchant.commissionStatus === 'Deactive'
+      ? false
+      : true;
 
-  // Filter transactions to only show those belonging to the current merchant
   const currentMerchantLower = (merchant.merchantId || '').trim().toLowerCase();
   const merchantTransactions = transactions.filter(
-    t => (t.merchantId || '').trim().toLowerCase() === currentMerchantLower
+    (t) => (t.merchantId || '').trim().toLowerCase() === currentMerchantLower
   );
 
-  const payinTransactions = merchantTransactions.filter(t => t.type === 'Payin' && t.status === 'Success');
-  const payoutTransactions = merchantTransactions.filter(t => t.type === 'Payout' && t.status === 'Success');
+  const payinTransactions = merchantTransactions.filter((t) => t.type === 'Payin' && t.status === 'Success');
+  const payoutTransactions = merchantTransactions.filter((t) => t.type === 'Payout' && t.status === 'Success');
 
   const showTotals = !(merchant.isPartnerAgent && merchant.partnershipStatus !== 'Approved');
 
-  const totalMerchantDeposits = showTotals 
+  const totalMerchantDeposits = showTotals
     ? payinTransactions.reduce((sum, t) => sum + t.amount, 0)
     : 0;
 
@@ -54,157 +62,203 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
     : 0;
 
   const todayPayins = payinTransactions
-    .filter(t => new Date(t.createdAt).toDateString() === new Date().toDateString())
+    .filter((t) => new Date(t.createdAt).toDateString() === new Date().toDateString())
     .reduce((sum, t) => sum + t.amount, 0);
 
   const todayPayouts = payoutTransactions
-    .filter(t => new Date(t.createdAt).toDateString() === new Date().toDateString())
+    .filter((t) => new Date(t.createdAt).toDateString() === new Date().toDateString())
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const recentTransactions = merchantTransactions.slice(0, 3);
+  const recentTransactions = merchantTransactions.slice(0, 5);
 
   return (
-    <div className="space-y-2 sm:space-y-3 pb-4">
-      {/* Top Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
-        {/* 1. AVAILABLE BALANCE CARD */}
-        <div className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-gray-100 hover:shadow-md transition relative overflow-hidden flex flex-col justify-between min-h-[90px]">
-          <div>
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-500 flex items-center justify-center mb-2 shadow-2xs">
-              <CreditCard className="w-4 h-4" />
+    <div className="space-y-4 sm:space-y-5 pb-6">
+      {/* Top Financial Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+        {/* 1. AVAILABLE BALANCE — Midnight Vault Focal Card */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1739] via-[#112457] to-[#1A3578] p-4 sm:p-5 text-white shadow-lg shadow-slate-900/15 border border-indigo-400/20 flex flex-col justify-between min-h-[148px]">
+          <div className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-sky-400/15 blur-2xl" />
+          <div className="pointer-events-none absolute bottom-3 right-4 opacity-10">
+            <Wallet className="w-16 h-16 text-sky-200" />
+          </div>
+
+          <div className="relative z-10">
+            <div className="flex items-center justify-between mb-3">
+              <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 backdrop-blur-sm flex items-center justify-center text-sky-300 shadow-inner">
+                <CreditCard className="w-4.5 h-4.5" />
+              </div>
+              <span className="text-[11px] font-semibold tracking-wide text-sky-200/80">
+                Merchant Wallet
+              </span>
             </div>
-            <p className="text-[9px] font-bold text-gray-400 tracking-wider uppercase mb-0.5">
+
+            <p className="text-xs font-medium text-sky-200/85 mb-1">
               Available Balance
             </p>
-            <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white tabular-nums">
               {formatBDT(merchant.balance)}
             </h2>
           </div>
-          <div className="absolute top-0 right-0 p-2 opacity-5">
-             <CreditCard className="w-12 h-12" />
+
+          <div className="relative z-10 mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-sky-200/80">
+            <span className="font-mono truncate">{merchant.merchantId}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-medium text-emerald-300 whitespace-nowrap shrink-0">
+              Instant Settlement
+            </span>
           </div>
         </div>
 
-        {/* 2. TOTAL DEPOSITS CARD */}
-        <div className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-gray-100 hover:shadow-md transition relative overflow-hidden flex flex-col justify-between min-h-[90px]">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-2xs">
-                <DollarSign className="w-4 h-4" />
+        {/* 2. TOTAL DEPOSITS — Luminous Emerald Card */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-emerald-50/45 to-teal-50/75 p-4 sm:p-5 border border-emerald-200/80 shadow-sm hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-900/5 transition duration-200 flex flex-col justify-between min-h-[148px]">
+          <div className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-emerald-400/10 blur-xl" />
+
+          <div className="relative z-10">
+            <div className="flex items-center justify-between mb-3">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm shadow-emerald-600/25">
+                <ArrowDownLeft className="w-4.5 h-4.5 stroke-[2.25]" />
               </div>
-              <button
-                onClick={() => setActiveTab('deposit')}
-                className="text-[9px] sm:text-[10px] text-emerald-600 hover:text-emerald-700 font-bold flex items-center gap-0.5 bg-emerald-50 px-2 py-0.5 rounded-lg transition"
-              >
-                Deposit <ChevronRight className="w-3 h-3" />
-              </button>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('deposit')}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Deposit</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <p className="text-[9px] font-bold text-gray-400 tracking-wider uppercase mb-0.5">
+
+            <p className="text-xs font-semibold text-emerald-900/70 mb-1">
               Total Deposits
             </p>
-            <h2 className="text-base sm:text-lg font-black text-gray-900 tracking-tight mb-1">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight tabular-nums mb-1.5">
               {formatBDT(totalMerchantDeposits)}
             </h2>
-            <div className="flex items-center gap-2.5 text-[9px] sm:text-[10px]">
-              <span className="text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded-md">
-                {payinTransactions.length} TXs
-              </span>
-              <span className="text-gray-500">
-                Today: <strong className="text-gray-800">{formatBDT(todayPayins)}</strong>
+
+            <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+              <span className="font-semibold text-emerald-700">{payinTransactions.length} TXs</span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span>
+                Today: <strong className="font-semibold text-slate-800">{formatBDT(todayPayins)}</strong>
               </span>
             </div>
           </div>
-          <div className="mt-2 pt-2 border-t border-gray-50 flex items-center justify-between">
-             <p className={`text-[9px] font-bold flex items-center gap-1 ${
-               isCommissionActive ? 'text-indigo-600' : 'text-gray-400'
-             }`}>
-                <Percent className="w-2.5 h-2.5" />
-                <span>{isCommissionActive ? `Payin: ${Number(merchant.commissionPayin ?? 0).toFixed(2)}% ${merchant.feeType || 'Fee'}` : 'Payin Fee: 0.00% (Deactive)'}</span>
-             </p>
-             <span className={`px-1.5 py-0.2 rounded text-[8px] font-bold uppercase tracking-wider ${
-               isCommissionActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-600 border border-red-200'
-             }`}>
-               {isCommissionActive ? 'Active' : 'Deactive'}
-             </span>
+
+          <div className="relative z-10 mt-3.5 pt-2.5 border-t border-emerald-200/60 flex items-center justify-between gap-2">
+            <p className={`text-[11px] font-semibold flex items-center gap-1 truncate ${
+              isCommissionActive ? 'text-emerald-800' : 'text-slate-400'
+            }`}>
+              <Percent className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {isCommissionActive
+                  ? `Payin: ${Number(merchant.commissionPayin ?? 0).toFixed(2)}% ${merchant.feeType || 'Commission'}`
+                  : 'Payin Fee: 0.00% (Deactive)'}
+              </span>
+            </p>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+              isCommissionActive ? 'text-emerald-700' : 'text-rose-600'
+            }`}>
+              {isCommissionActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+              <span>{isCommissionActive ? 'Active' : 'Deactive'}</span>
+            </span>
           </div>
         </div>
 
-        {/* 3. TOTAL WITHDRAWALS CARD */}
-        <div className="bg-white rounded-2xl p-2.5 sm:p-3 shadow-sm border border-gray-100 hover:shadow-md transition relative overflow-hidden flex flex-col justify-between min-h-[90px] sm:col-span-2 lg:col-span-1">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shadow-2xs">
-                <Banknote className="w-4 h-4" />
+        {/* 3. TOTAL WITHDRAWALS — Warm Amber Gold Card */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-amber-50/45 to-orange-50/75 p-4 sm:p-5 border border-amber-200/80 shadow-sm hover:border-amber-300 hover:shadow-md hover:shadow-amber-900/5 transition duration-200 flex flex-col justify-between min-h-[148px] sm:col-span-2 lg:col-span-1">
+          <div className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-amber-400/10 blur-xl" />
+
+          <div className="relative z-10">
+            <div className="flex items-center justify-between mb-3">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-sm shadow-amber-600/25">
+                <Banknote className="w-4.5 h-4.5" />
               </div>
               <button
+                type="button"
                 onClick={() => setActiveTab('payout')}
-                className="text-[9px] sm:text-[10px] text-amber-600 hover:text-amber-700 font-bold flex items-center gap-0.5 bg-amber-50 px-2 py-0.5 rounded-lg transition"
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-1 transition shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Withdraw <ChevronRight className="w-3 h-3" />
+                <span>Withdraw</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
-            <p className="text-[9px] font-bold text-gray-400 tracking-wider uppercase mb-0.5">
+
+            <p className="text-xs font-semibold text-amber-900/70 mb-1">
               Total Withdrawals
             </p>
-            <h2 className="text-base sm:text-lg font-black text-gray-900 tracking-tight mb-1">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight tabular-nums mb-1.5">
               {formatBDT(totalMerchantWithdrawals)}
             </h2>
-            <div className="flex items-center gap-2.5 text-[9px] sm:text-[10px]">
-              <span className="text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded-md">
-                {payoutTransactions.length} TXs
-              </span>
-              <span className="text-gray-500">
-                Today: <strong className="text-gray-800">{formatBDT(todayPayouts)}</strong>
+
+            <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+              <span className="font-semibold text-amber-700">{payoutTransactions.length} TXs</span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span>
+                Today: <strong className="font-semibold text-slate-800">{formatBDT(todayPayouts)}</strong>
               </span>
             </div>
           </div>
-          <div className="mt-2 pt-2 border-t border-gray-50 flex items-center justify-between">
-             <p className={`text-[9px] font-bold flex items-center gap-1 ${
-               isCommissionActive ? 'text-indigo-600' : 'text-gray-400'
-             }`}>
-                <Percent className="w-2.5 h-2.5" />
-                <span>{isCommissionActive ? `Payout: ${Number(merchant.commissionPayout ?? 0).toFixed(2)}% ${merchant.feeType || 'Fee'}` : 'Payout Fee: 0.00% (Deactive)'}</span>
-             </p>
-             <span className={`px-1.5 py-0.2 rounded text-[8px] font-bold uppercase tracking-wider ${
-               isCommissionActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-600 border border-red-200'
-             }`}>
-               {isCommissionActive ? 'Active' : 'Deactive'}
-             </span>
+
+          <div className="relative z-10 mt-3.5 pt-2.5 border-t border-amber-200/60 flex items-center justify-between gap-2">
+            <p className={`text-[11px] font-semibold flex items-center gap-1 truncate ${
+              isCommissionActive ? 'text-amber-900/80' : 'text-slate-400'
+            }`}>
+              <Percent className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {isCommissionActive
+                  ? `Payout: ${Number(merchant.commissionPayout ?? 0).toFixed(2)}% ${merchant.feeType || 'Commission'}`
+                  : 'Payout Fee: 0.00% (Deactive)'}
+              </span>
+            </p>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
+              isCommissionActive ? 'text-emerald-700' : 'text-rose-600'
+            }`}>
+              {isCommissionActive ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+              <span>{isCommissionActive ? 'Active' : 'Deactive'}</span>
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        {/* RECENT TRANSACTIONS SECTION */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 lg:col-span-2">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold text-gray-900 text-xs sm:text-sm flex items-center gap-2">
-               <Clock className="w-3.5 h-3.5 text-indigo-500" />
-               Recent Transactions
-            </h3>
+      {/* Lower Workspace Grid: Recent Transactions & Quick Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* RECENT TRANSACTIONS LEDGER */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 lg:col-span-2 flex flex-col">
+          <div className="flex items-center justify-between pb-3.5 mb-1 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Clock className="w-4 h-4" />
+              </div>
+              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
+                Recent Transactions
+              </h3>
+            </div>
             <button
+              type="button"
               onClick={() => setActiveTab('transactions')}
-              className="text-[9px] sm:text-[10px] font-bold text-indigo-600 hover:bg-indigo-50 px-2.5 py-1 rounded-xl transition border border-indigo-100"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 px-3 py-1.5 rounded-lg transition border border-indigo-100 whitespace-nowrap shrink-0 cursor-pointer"
             >
               View All
             </button>
           </div>
 
-          <div className="overflow-x-auto -mx-5 sm:mx-0">
-            <div className="inline-block min-w-full align-middle px-5 sm:px-0">
-              <table className="w-full text-left">
+          <div className="overflow-x-auto -mx-4 sm:mx-0 flex-1">
+            <div className="inline-block min-w-full align-middle px-4 sm:px-0">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-gray-100 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                    <th className="pb-3 px-2">ID</th>
-                    <th className="pb-3 px-2">Type</th>
-                    <th className="pb-3 px-2">Amount</th>
-                    <th className="pb-3 px-2 text-right">Status</th>
+                  <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-400 tracking-wide">
+                    <th className="py-3 px-2">Transaction ID</th>
+                    <th className="py-3 px-2">Type</th>
+                    <th className="py-3 px-2">Amount</th>
+                    <th className="py-3 px-2 text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50 text-[11px] sm:text-xs">
+                <tbody className="divide-y divide-slate-100 text-xs">
                   {recentTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="text-center py-10 text-gray-400 italic">
+                      <td colSpan={4} className="text-center py-10 text-slate-400">
                         No recent transactions recorded yet.
                       </td>
                     </tr>
@@ -212,34 +266,41 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                     recentTransactions.map((tx) => {
                       const isPayin = tx.type === 'Payin';
                       return (
-                        <tr 
-                          key={tx.id} 
+                        <tr
+                          key={tx.id}
                           onClick={() => onSelectTransaction(tx)}
-                          className="hover:bg-gray-50/80 cursor-pointer transition"
+                          className="hover:bg-slate-50/90 cursor-pointer transition-colors"
                         >
-                          <td className="py-3 px-2 font-mono font-bold text-gray-900">
+                          <td className="py-3 px-2 font-mono font-semibold text-slate-800 whitespace-nowrap">
                             {tx.transactionId}
                           </td>
                           <td className="py-3 px-2">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[10px] uppercase ${
-                              isPayin ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+                            <span className={`inline-flex items-center gap-1 font-semibold text-xs ${
+                              isPayin ? 'text-emerald-700' : 'text-sky-700'
                             }`}>
-                              {tx.type}
+                              {isPayin ? (
+                                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <ArrowUpRight className="w-3.5 h-3.5 text-sky-600" />
+                              )}
+                              <span>{tx.type}</span>
                             </span>
                           </td>
-                          <td className="py-3 px-2 font-black text-gray-900">
+                          <td className="py-3 px-2 font-bold text-slate-900 tabular-nums whitespace-nowrap">
                             {formatBDT(tx.amount)}
                           </td>
-                          <td className="py-3 px-2 text-right">
-                            <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${
-                              tx.status === 'Success' ? 'bg-emerald-50 text-emerald-700' :
-                              tx.status === 'Pending' ? 'bg-amber-50 text-amber-700' :
-                              'bg-red-50 text-red-700'
+                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                              tx.status === 'Success'
+                                ? 'text-emerald-700'
+                                : tx.status === 'Pending'
+                                  ? 'text-amber-600'
+                                  : 'text-rose-600'
                             }`}>
-                              {tx.status === 'Success' && <CheckCircle2 className="w-2.5 h-2.5" />}
-                              {tx.status === 'Pending' && <Clock className="w-2.5 h-2.5" />}
-                              {tx.status === 'Failed' && <XCircle className="w-2.5 h-2.5" />}
-                              {tx.status}
+                              {tx.status === 'Success' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                              {tx.status === 'Pending' && <Clock className="w-3.5 h-3.5" />}
+                              {tx.status === 'Failed' && <XCircle className="w-3.5 h-3.5" />}
+                              <span>{tx.status}</span>
                             </span>
                           </td>
                         </tr>
@@ -252,64 +313,84 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           </div>
         </div>
 
-        {/* QUICK ACTIONS SECTION */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 flex flex-col">
-          <h3 className="font-bold text-gray-900 text-sm mb-4">Quick Actions</h3>
-          <div className="grid grid-cols-2 lg:grid-cols-1 gap-3 flex-1">
+        {/* QUICK ACTIONS BENTO GRID */}
+        <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex flex-col">
+          <div className="pb-3.5 mb-3.5 border-b border-slate-100">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base">Quick Actions</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Developer tools &amp; account controls</p>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-2.5 flex-1">
             {/* API Keys */}
             <button
+              type="button"
               onClick={() => setActiveTab('apikeys')}
-              className="p-3.5 rounded-2xl border border-gray-100 bg-gray-50/50 hover:bg-emerald-50/40 hover:border-emerald-200 transition text-left group flex items-center gap-3"
+              className="p-3 rounded-xl border border-emerald-200/70 bg-gradient-to-r from-emerald-50/50 to-white hover:from-emerald-50 hover:to-teal-50/60 hover:border-emerald-300 transition text-left group flex items-center justify-between gap-3 cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-white shadow-2xs flex items-center justify-center text-gray-600 group-hover:scale-110 transition shrink-0">
-                <Plug className="w-4.5 h-4.5 text-emerald-600" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white shadow-xs shadow-emerald-600/20 flex items-center justify-center shrink-0">
+                  <Plug className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-xs text-slate-900">API Keys</h4>
+                  <p className="text-[11px] text-slate-500 truncate">Credentials</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="font-bold text-xs text-gray-900">API Keys</h4>
-                <p className="text-[10px] text-gray-500 truncate">Credentials</p>
-              </div>
+              <ChevronRight className="w-4 h-4 text-emerald-600/60 group-hover:translate-x-0.5 transition-transform shrink-0 hidden sm:block" />
             </button>
 
-            {/* Documentation */}
+            {/* API Docs */}
             <button
+              type="button"
               onClick={() => setActiveTab('documentation')}
-              className="p-3.5 rounded-2xl border border-gray-100 bg-gray-50/50 hover:bg-blue-50/40 hover:border-blue-200 transition text-left group flex items-center gap-3"
+              className="p-3 rounded-xl border border-sky-200/70 bg-gradient-to-r from-sky-50/50 to-white hover:from-sky-50 hover:to-indigo-50/50 hover:border-sky-300 transition text-left group flex items-center justify-between gap-3 cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-white shadow-2xs flex items-center justify-center text-blue-600 group-hover:scale-110 transition shrink-0">
-                <BookOpen className="w-4.5 h-4.5 text-blue-500" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-sky-600 text-white shadow-xs shadow-sky-600/20 flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-xs text-slate-900">API Docs</h4>
+                  <p className="text-[11px] text-slate-500 truncate">Integration Guide</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="font-bold text-xs text-gray-900">API Docs</h4>
-                <p className="text-[10px] text-gray-500 truncate">Guide</p>
-              </div>
+              <ChevronRight className="w-4 h-4 text-sky-600/60 group-hover:translate-x-0.5 transition-transform shrink-0 hidden sm:block" />
             </button>
 
             {/* Security */}
             <button
+              type="button"
               onClick={() => setActiveTab('settings')}
-              className="p-3.5 rounded-2xl border border-gray-100 bg-gray-50/50 hover:bg-amber-50/40 hover:border-amber-200 transition text-left group flex items-center gap-3"
+              className="p-3 rounded-xl border border-amber-200/70 bg-gradient-to-r from-amber-50/50 to-white hover:from-amber-50 hover:to-orange-50/50 hover:border-amber-300 transition text-left group flex items-center justify-between gap-3 cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-white shadow-2xs flex items-center justify-center text-amber-600 group-hover:scale-110 transition shrink-0">
-                <ShieldCheck className="w-4.5 h-4.5 text-amber-500" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-amber-500 text-white shadow-xs shadow-amber-500/20 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-xs text-slate-900">Security</h4>
+                  <p className="text-[11px] text-slate-500 truncate">2FA &amp; Protection</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="font-bold text-xs text-gray-900">Security</h4>
-                <p className="text-[10px] text-gray-500 truncate">2FA</p>
-              </div>
+              <ChevronRight className="w-4 h-4 text-amber-600/60 group-hover:translate-x-0.5 transition-transform shrink-0 hidden sm:block" />
             </button>
 
             {/* Settings */}
             <button
+              type="button"
               onClick={() => setActiveTab('settings')}
-              className="p-3.5 rounded-2xl border border-gray-100 bg-gray-50/50 hover:bg-purple-50/40 hover:border-purple-200 transition text-left group flex items-center gap-3"
+              className="p-3 rounded-xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/50 to-white hover:from-indigo-50 hover:to-violet-50/50 hover:border-indigo-300 transition text-left group flex items-center justify-between gap-3 cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-white shadow-2xs flex items-center justify-center text-purple-600 group-hover:scale-110 transition shrink-0">
-                <SettingsIcon className="w-4.5 h-4.5 text-purple-500" />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white shadow-xs shadow-indigo-600/20 flex items-center justify-center shrink-0">
+                  <SettingsIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-xs text-slate-900">Settings</h4>
+                  <p className="text-[11px] text-slate-500 truncate">Merchant Profile</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h4 className="font-bold text-xs text-gray-900">Settings</h4>
-                <p className="text-[10px] text-gray-500 truncate">Profile</p>
-              </div>
+              <ChevronRight className="w-4 h-4 text-indigo-600/60 group-hover:translate-x-0.5 transition-transform shrink-0 hidden sm:block" />
             </button>
           </div>
         </div>

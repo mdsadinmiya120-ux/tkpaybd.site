@@ -442,3 +442,36 @@ export const getWalletDetailsForMethod = (
     allNumbers: methodNumbers.map(n => n.number)
   };
 };
+
+// System Add Balance Numbers controlled by Super Admin panel
+const DEFAULT_SYSTEM_ADD_BALANCE_NUMBERS: DepositWalletNumber[] = [
+  { id: 'add_b1', merchantId: 'SYSTEM', method: 'bKash', number: '01926516246', label: 'Personal', isActive: true },
+  { id: 'add_n1', merchantId: 'SYSTEM', method: 'Nagad', number: '01926516246', label: 'Personal', isActive: true },
+  { id: 'add_r1', merchantId: 'SYSTEM', method: 'Rocket', number: '01926516246', label: 'Personal', isActive: true },
+  { id: 'add_u1', merchantId: 'SYSTEM', method: 'USDT' as any, number: 'TMBXHoZLCUjQzeFvcQTWpbRU46VHDMqWsm', label: 'TRC20' as any, isActive: true }
+];
+
+export const getSystemAddBalanceNumbers = (): DepositWalletNumber[] => {
+  try {
+    const saved = localStorage.getItem('chaopaopay_system_add_balance_numbers');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {}
+  return DEFAULT_SYSTEM_ADD_BALANCE_NUMBERS;
+};
+
+export const saveSystemAddBalanceNumbers = async (numbers: DepositWalletNumber[]) => {
+  try {
+    localStorage.setItem('chaopaopay_system_add_balance_numbers', JSON.stringify(numbers));
+    window.dispatchEvent(new Event('systemAddBalanceNumbersUpdated'));
+    window.dispatchEvent(new Event('storage'));
+    if (database) {
+      await set(ref(database, 'system_add_balance_numbers'), numbers).catch(() => {});
+    }
+  } catch (e) {
+    console.warn('Error saving system add balance numbers:', e);
+  }
+};
+
